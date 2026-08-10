@@ -24,51 +24,118 @@ export default function Auth({ onLogin, showToast }) {
     setPasswordStrength(calculateStrength(val));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) =>  {
     e.preventDefault();
     if (!email) {
       showToast('Please enter your email address.', 'error');
       return;
     }
 
-    if (tab === 'signin') {
-      if (!password) {
-        showToast('Please enter your password.', 'error');
-        return;
+   if (tab === 'signin') {
+  if (!password) {
+    showToast('Please enter your password.', 'error');
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/api/auth/signin`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
       }
-      showToast('Welcome back to MockIt AI!', 'success');
-      onLogin({
-        name: fullname || 'Jordan Smith',
-        email: email || 'jordan@mockit.ai',
-        username: email.split('@')[0] || 'jordan_smith',
-        initials: (fullname || 'Jordan Smith')
-          .split(' ')
-          .map((n) => n[0])
-          .join('')
-          .toUpperCase()
-          .slice(0, 2)
-      });
-    } else if (tab === 'signup') {
-      if (!fullname) {
-        showToast('Please enter your full name.', 'error');
-        return;
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      showToast(data.detail || 'Invalid email or password.', 'error');
+      return;
+    }
+
+    const userData = {
+      id: data.user.id,
+      name: data.user.full_name,
+      email: data.user.email,
+      username: data.user.email.split('@')[0],
+      initials: (data.user.full_name || 'User')
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2),
+      access_token: data.access_token,
+    };
+
+    onLogin(userData);
+    showToast('Welcome back to MockIt AI!', 'success');
+
+  } catch (error) {
+    console.error('Sign in error:', error);
+    showToast('Unable to connect to the backend.', 'error');
+  }
+} else if (tab === 'signup') {
+  if (!fullname) {
+    showToast('Please enter your full name.', 'error');
+    return;
+  }
+
+  if (password.length < 6) {
+    showToast('Password must be at least 6 characters.', 'error');
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/api/auth/signup`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password,
+          full_name: fullname,
+        }),
       }
-      if (password.length < 6) {
-        showToast('Password must be at least 6 characters.', 'error');
-        return;
-      }
-      showToast('Account created successfully!', 'success');
-      onLogin({
-        name: fullname,
-        email: email,
-        username: email.split('@')[0],
-        initials: fullname
-          .split(' ')
-          .map((n) => n[0])
-          .join('')
-          .toUpperCase()
-          .slice(0, 2)
-      });
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      showToast(data.detail || 'Unable to create account.', 'error');
+      return;
+    }
+
+    const userData = {
+      id: data.user.id,
+      name: data.user.full_name,
+      email: data.user.email,
+      username: data.user.email.split('@')[0],
+      initials: (data.user.full_name || 'User')
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2),
+      access_token: data.access_token || data.session,
+    };
+
+    onLogin(userData);
+
+    showToast('Account created successfully!', 'success');
+
+  } catch (error) {
+    console.error('Sign up error:', error);
+    showToast('Unable to connect to the backend.', 'error');
+  }
     } else if (tab === 'forgot') {
       showToast('Password reset link sent to ' + email, 'info');
       setTab('signin');

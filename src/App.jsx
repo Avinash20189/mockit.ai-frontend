@@ -150,6 +150,65 @@ export default function App() {
     setActivePage('studio');
   };
 
+  const verifyUserSession = async () => {
+  try {
+    const savedUser = localStorage.getItem('mockit_user');
+
+    if (!savedUser) {
+      setActivePage('auth');
+      return;
+    }
+
+    const parsedUser = JSON.parse(savedUser);
+
+    if (!parsedUser.access_token) {
+      handleUpdateUser(null);
+      setActivePage('auth');
+      return;
+    }
+
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/api/auth/me`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${parsedUser.access_token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      handleUpdateUser(null);
+      setActivePage('auth');
+      return;
+    }
+
+    const data = await response.json();
+
+    const updatedUser = {
+      ...parsedUser,
+      id: data.id,
+      email: data.email,
+      name: data.full_name,
+      username: data.username,
+      initials: (data.full_name || 'User')
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2),
+    };
+
+    handleUpdateUser(updatedUser);
+    setActivePage('studio');
+
+  } catch (error) {
+    console.error('Session verification failed:', error);
+    handleUpdateUser(null);
+    setActivePage('auth');
+  }
+};
+
   const handleSignOut = () => {
     setIsDropdownOpen(false);
     handleUpdateUser(null);
@@ -171,7 +230,9 @@ export default function App() {
     { id: 's2', subject: 'Chemistry', title: 'Organic Chemistry: Reaction Mechanisms', date: 'Yesterday', questions: 10, difficulty: 'Hard', score: 85, time: '04:30' },
     { id: 's3', subject: 'History', title: 'World History: WW2 Overview', date: '3 days ago', questions: 5, difficulty: 'Easy', score: 90, time: '01:45' }
   ]);
-
+  useEffect(() => {
+    verifyUserSession();
+  }, []);
   // Sync dark theme class on document element
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -206,36 +267,84 @@ export default function App() {
     setIsProfilePanelOpen(true);
   };
 
-  const handleStartQuiz = ({ topicKey, difficulty, questionCount, customText }) => {
-    setIsGenerating(true);
-    setGenStep(1);
+const handleStartQuiz = async ({ topicKey, difficulty, questionCount, customText }) => {
+  setIsGenerating(true);
+  setGenStep(1);
 
-    setTimeout(() => setGenStep(2), 600);
-    setTimeout(() => setGenStep(3), 1300);
+  // Loading animation
+  setTimeout(() => setGenStep(2), 600);
+  setTimeout(() => setGenStep(3), 1200);
 
-    setTimeout(() => {
-      setIsGenerating(false);
-      const sample = SAMPLES[topicKey] || SAMPLES['cs'];
-
-      let quizQuestions = sample.questions;
-      if (questionCount > quizQuestions.length) {
-        // Repeat or augment questions to meet target length
-        quizQuestions = [...quizQuestions, ...quizQuestions].slice(0, questionCount);
-      } else {
-        quizQuestions = quizQuestions.slice(0, questionCount);
+  try {
+    // Call FastAPI Backend
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/api/quiz/generate`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text: customText || "",
+          difficulty: difficulty,
+          question_count: questionCount,
+        }),
       }
+    );
 
-      setActiveQuiz({
-        subject: sample.subject,
-        title: sample.title,
-        difficulty: difficulty,
-        questions: quizQuestions
-      });
+    if (!response.ok) {
+      throw new Error("Failed to generate quiz");
+    }
 
-      setActivePage('quiz');
-      showToast('Mastery Quiz generated successfully!', 'success');
-    }, 1800);
-  };
+    const data = await response.json();
+
+    // Stop loading
+    setIsGenerating(false);
+
+    // Load quiz returned by backend
+    setActiveQuiz({
+      subject: data.quiz.subject,
+      title: data.quiz.title,
+      difficulty: data.quiz.difficulty,
+      questions: data.quiz.questions,
+    });
+
+    setActivePage("quiz");
+    showToast("AI Quiz generated successfully!", "success");
+  } catch (error) {
+    console.error("Backend Error:", error);
+
+    // If backend fails, use demo questions
+    setIsGenerating(false);
+
+    const sample = SAMPLES[topicKey] || SAMPLES["cs"];
+
+    let quizQuestions = sample.questions;
+
+    if (questionCount > quizQuestions.length) {
+      quizQuestions = [...quizQuestions, ...quizQuestions].slice(
+        0,
+        questionCount
+      );
+    } else {
+      quizQuestions = quizQuestions.slice(0, questionCount);
+    }
+
+    setActiveQuiz({
+      subject: sample.subject,
+      title: sample.title,
+      difficulty: difficulty,
+      questions: quizQuestions,
+    });
+
+    setActivePage("quiz");
+
+    showToast(
+      "Backend unavailable. Showing demo quiz instead.",
+      "warning"
+    );
+  }
+};
 
   const handleCompleteQuiz = (summary) => {
     const newSession = {

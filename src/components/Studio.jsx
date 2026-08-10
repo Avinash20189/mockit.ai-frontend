@@ -16,6 +16,7 @@ export default function Studio({ onStartQuiz, showToast, SAMPLES }) {
   const [inputMode, setInputMode] = useState('upload'); // 'upload' | 'text'
   const [extractedText, setExtractedText] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
+  const [uploadedFile, setUploadedFile] = useState(null);
   const [difficulty, setDifficulty] = useState('Medium');
   const [questionCount, setQuestionCount] = useState(10);
   const [selectedTopic, setSelectedTopic] = useState('cs');
@@ -24,6 +25,7 @@ export default function Studio({ onStartQuiz, showToast, SAMPLES }) {
   const handleFileUpload = (file) => {
     if (!file) return;
     setUploadedFileName(file.name);
+    setUploadedFile(file);
     setIsScanning(true);
 
     if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
@@ -152,6 +154,7 @@ export default function Studio({ onStartQuiz, showToast, SAMPLES }) {
                       className="file-chip-remove"
                       onClick={() => {
                         setUploadedFileName('');
+                        setUploadedFile(null);
                         setExtractedText('');
                       }}
                     >
